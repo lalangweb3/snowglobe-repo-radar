@@ -35,16 +35,30 @@ export async function rerankItems({ gatewayBase, items, fetchImpl = fetch }) {
   if (!gatewayBase) throw new Error('PINECONE_GATEWAY_BASE_URL not set');
   const res = await fetchImpl(`${gatewayBase.replace(/\/$/, '')}/rerank`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json',
+      'x-pinecone-api-version': '2026-04'
+    },
     body: JSON.stringify({
       model: 'bge-reranker-v2-m3',
       query: 'Most urgent repository work that will go cold first: stale, deadline, bug, security, unassigned',
-      documents: items.map(documentFor),
+      documents: items.map((item, index) => ({
+        id: String(item.id ?? index),
+        text: documentFor(item)
+      })),
+      rank_fields: ['text'],
       top_n: items.length,
-      return_documents: false
+      return_documents: false,
+      parameters: { truncate: 'END' }
     })
   });
-  if (!res.ok) throw new Error(`Pinecone connector gateway ${res.status}`);
+  if (!res.ok) {
+    const detail = typeof res.text === 'function'
+      ? (await res.text()).slice(0, 300)
+      : '';
+    throw new Error(`Pinecone connector gateway ${res.status}${detail ? `: ${detail}` : ''}`);
+  }
   const data = await res.json();
   const rows = data.data || data.results || [];
   if (!rows.length) throw new Error('Pinecone rerank returned no results');

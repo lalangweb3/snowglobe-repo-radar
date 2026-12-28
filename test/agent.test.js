@@ -22,7 +22,11 @@ test('pinecone rerank sends no Authorization header and merges scores', async ()
   });
   assert.match(seen.url, /gateway\/pinecone\/conn_x\/rerank$/);
   assert.equal(seen.opts.headers.authorization, undefined);
-  assert.equal(JSON.parse(seen.opts.body).model, 'bge-reranker-v2-m3');
+  assert.equal(seen.opts.headers['x-pinecone-api-version'], '2026-04');
+  const body = JSON.parse(seen.opts.body);
+  assert.equal(body.model, 'bge-reranker-v2-m3');
+  assert.equal(typeof body.documents[0].text, 'string');
+  assert.deepEqual(body.rank_fields, ['text']);
   assert.equal(out[0].pinecone_score, 0.9123);
 });
 test('discovery picks the pinecone connection', async () => {
