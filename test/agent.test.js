@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { buildBrief, DEMO_ITEMS } from '../src/agent.js';
-import { fetchIssues } from '../src/github.js';
+import { discoverPineconeGateway, rerankItems } from '../src/pinecone.js';
 
 test('deadline item ranks first and is urgent', () => {
   const b = buildBrief(DEMO_ITEMS);
@@ -9,10 +9,33 @@ test('deadline item ranks first and is urgent', () => {
   assert.ok(b.urgent >= 1);
 });
 test('empty list is calm', () => assert.match(buildBrief([]).verdict, /calm/));
-test('gateway call sends no Authorization header', async () => {
+test('pinecone rerank sends no Authorization header and merges scores', async () => {
   let seen;
-  const fake = async (url, opts) => { seen = { url, opts }; return { ok: true, json: async () => [] }; };
-  await fetchIssues({ gatewayBase: 'http://sprite.internal/v1/gateway/github/conn_x', owner: 'lalangweb3', repo: 'seamline', fetchImpl: fake });
-  assert.match(seen.url, /repos\/lalangweb3\/seamline\/issues/);
+  const fake = async (url, opts) => {
+    seen = { url, opts };
+    return { ok: true, json: async () => ({ data: [{ index: 0, score: 0.91234 }, { index: 1, score: 0.5 }] }) };
+  };
+  const out = await rerankItems({
+    gatewayBase: 'http://sprite.internal/v1/gateway/pinecone/conn_x',
+    items: DEMO_ITEMS.slice(0, 2),
+    fetchImpl: fake
+  });
+  assert.match(seen.url, /gateway\/pinecone\/conn_x\/rerank$/);
   assert.equal(seen.opts.headers.authorization, undefined);
+  assert.equal(JSON.parse(seen.opts.body).model, 'bge-reranker-v2-m3');
+  assert.equal(out[0].pinecone_score, 0.9123);
+});
+test('discovery picks the pinecone connection', async () => {
+  const fake = async () => ({
+    ok: true,
+    json: async () => ({ connections: [
+      { provider: 'openrouter', gateway_base_url: 'http://x/openrouter/1' },
+      { provider: 'pinecone', gateway_base_url: 'http://x/pinecone/2' }
+    ] })
+  });
+  assert.equal(await discoverPineconeGateway(fake), 'http://x/pinecone/2');
+});
+test('discovery returns null when pinecone is not connected', async () => {
+  const fake = async () => ({ ok: true, json: async () => ({ connections: [] }) });
+  assert.equal(await discoverPineconeGateway(fake), null);
 });

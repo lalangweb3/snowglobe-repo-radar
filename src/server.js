@@ -1,19 +1,41 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { buildBrief, DEMO_ITEMS } from './agent.js';
-import { fetchIssues, discoverGateway } from './github.js';
+import { discoverPineconeGateway, rerankItems } from './pinecone.js';
 
 const port = process.env.PORT || 8080;
+let cache = { at: 0, value: null };
+
 async function brief() {
-  const owner = process.env.GITHUB_OWNER || 'lalangweb3';
-  const repo = process.env.GITHUB_REPO || '';
-  let base = process.env.GITHUB_GATEWAY_BASE_URL || '';
-  if (!base && repo) { try { base = await discoverGateway(); } catch {} }
-  if (base && repo) {
-    const items = await fetchIssues({ gatewayBase: base, owner, repo });
-    return { mode: 'live-github-connector', repo: `${owner}/${repo}`, ...buildBrief(items) };
+  if (cache.value && Date.now() - cache.at < 60000) return cache.value;
+  let base = process.env.PINECONE_GATEWAY_BASE_URL || '';
+  if (!base) { try { base = await discoverPineconeGateway(); } catch {} }
+  let value;
+  if (base) {
+    try {
+      const items = await rerankItems({ gatewayBase: base, items: DEMO_ITEMS });
+      value = {
+        mode: 'live-pinecone-connector',
+        repo: 'seed items reranked live by Pinecone via Sprites connector (no GitHub connector)',
+        ...buildBrief(items)
+      };
+    } catch (e) {
+      value = {
+        mode: 'demo',
+        repo: 'demo data (Pinecone connector found but rerank failed)',
+        pinecone_error: String(e.message || e),
+        ...buildBrief(DEMO_ITEMS)
+      };
+    }
+  } else {
+    value = {
+      mode: 'demo',
+      repo: 'demo data (connect Pinecone connector to this Sprite to go live)',
+      ...buildBrief(DEMO_ITEMS)
+    };
   }
-  return { mode: 'demo', repo: 'demo data (set GITHUB_REPO + connect GitHub connector on the Sprite)', ...buildBrief(DEMO_ITEMS) };
+  cache = { at: Date.now(), value };
+  return value;
 }
 createServer(async (req, res) => {
   try {

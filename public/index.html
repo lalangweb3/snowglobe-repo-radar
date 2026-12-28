@@ -5,7 +5,7 @@ main{max-width:760px;margin:24px auto;background:#fffdf4;border:6px dashed #c039
 h1{margin:0;font-size:2rem}.sub{color:#555}.verdict{font-size:1.2rem;background:#fff3cd;border-radius:12px;padding:14px}
 li{margin:12px 0}.score{font-weight:800;color:#b3001b}.tag{background:#e8f5e9;border-radius:99px;padding:2px 8px;font-size:.8rem}
 button{background:#0d5c2e;color:#fff;border:0;border-radius:99px;padding:12px 20px;font-size:1rem;cursor:pointer}</style></head>
-<body><main><h1>🎄 Snowglobe Repo Radar</h1><p class="sub">A personal agent living on a Fly.io Sprite. It reads your GitHub issues through a Sprites connector — the token never enters the Sprite — and tells you what will go cold first.</p>
+<body><main><h1>🎄 Snowglobe Repo Radar</h1><p class="sub">A personal agent living on a Fly.io Sprite. It reranks your repo work live through the Pinecone Sprites connector — the API key never enters the Sprite — and tells you what will go cold first.</p>
 <p class="verdict" id="verdict">Shaking the snow globe…</p><p id="meta"></p><ol id="list"></ol>
 <button onclick="load()">Shake again</button>
 <script>async function load(){const r=await fetch('/api/brief');const d=await r.json();
